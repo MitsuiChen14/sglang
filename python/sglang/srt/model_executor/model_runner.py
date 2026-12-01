@@ -42,6 +42,8 @@ from sglang.srt.configs.model_config import (
 from sglang.srt.configs.model_execution import (
     ModelExecutionConfig,
     ModelRole,
+    build_moe_backends,
+    entry_leaf_values,
     model_execution_config,
 )
 from sglang.srt.configs.update_config import adjust_config_with_unaligned_cpu_tp
@@ -1513,10 +1515,13 @@ class ModelRunner:
         if model_execution_config(self.model_role) is None:
             from sglang.srt.model_loader.loader import resolve_model_shared_experts
 
-            self._unresolved_role_config = ModelExecutionConfig(
-                shared_experts=resolve_model_shared_experts(
+            moe_backends = build_moe_backends(self.model_role)
+            with get_model().override(moe_backends=moe_backends):
+                shared_experts = resolve_model_shared_experts(
                     self.model_config, self.load_config
                 )
+            self._unresolved_role_config = ModelExecutionConfig(
+                moe_backends=moe_backends, shared_experts=shared_experts
             )
         try:
             with self._load_format_scope(draft_load_format), self.model_context():
@@ -1763,17 +1768,7 @@ class ModelRunner:
         read when the scope is entered; a runner whose role has none binds
         none.
         """
-        entry = self._execution_config()
-        values = {
-            "linear_attn_backends": (
-                entry.linear_attn_backends if entry is not None else None
-            )
-        }
-        if entry is not None and entry.shared_experts is not None:
-            values["shared_experts"] = entry.shared_experts
-        if entry is not None and entry.moe_backends is not None:
-            values["moe_backends"] = entry.moe_backends
-        return get_model().override(**values)
+        return get_model().override(**entry_leaf_values(self._execution_config()))
 
     # Resolved here, once, only for a runner whose process installed no table
     # (tools and tests that build a runner without a scheduler).

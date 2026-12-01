@@ -15,10 +15,8 @@ from sglang.srt.configs.model_config import ModelConfig
 from sglang.srt.environ import envs
 from sglang.srt.layers.moe.utils import (
     MoeRunnerBackend,
-    draft_model_build_scope,
     get_moe_runner_backend,
     is_moe_runner_backend_explicit,
-    speculative_moe_backend_context,
 )
 from sglang.srt.managers import scheduler as scheduler_module
 from sglang.srt.managers.scheduler import Scheduler
@@ -93,16 +91,18 @@ class TestSchedulerMoeConfig(CustomTestCase):
     def test_moe_draft_of_a_dense_target_runs_the_users_runner(self):
         """With a dense target the MoE flags were never seeded, so an MoE draft
         built its layers with auto, as not passed explicitly, even under
-        --moe-runner-backend flashinfer_cutlass. A STANDALONE draft is built with
-        the target's runner; an EAGLE draft inside the speculative context."""
-        self._init_dense_target_with_draft(draft="moe")
-        for worker, contexts in (
-            ("standalone", (draft_model_build_scope,)),
-            ("eagle", (speculative_moe_backend_context, draft_model_build_scope)),
-        ):
-            with self.subTest(worker=worker), ExitStack() as built:
-                for context in contexts:
-                    built.enter_context(context())
+        --moe-runner-backend flashinfer_cutlass. The draft is built with the MoE
+        choices resolved for it, which inherit the user's runner."""
+        from sglang.srt.configs.model_execution import ModelRole, build_moe_backends
+        from sglang.srt.runtime_context import get_model
+
+        for algorithm in ("STANDALONE", "EAGLE"):
+            with self.subTest(algorithm=algorithm):
+                self._init_dense_target_with_draft(draft="moe", algorithm=algorithm)
+                built = get_model().override(
+                    moe_backends=build_moe_backends(ModelRole.DRAFT)
+                )
+            with self.subTest(algorithm=algorithm), built:
                 self.assertEqual(
                     get_moe_runner_backend(), MoeRunnerBackend.FLASHINFER_CUTLASS
                 )
