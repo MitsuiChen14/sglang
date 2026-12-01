@@ -146,9 +146,9 @@ def build_moe_backends(role: ModelRole) -> MoeBackends:
 
     The served model uses the process's choices. A draft takes its own
     runner and all-to-all backend as its speculative algorithm declares
-    (``draft_builds_with_own_moe_backends``): EAGLE and frozen-KV MTP drafts
-    take both, multi-layer EAGLE drafts their own runner, and STANDALONE,
-    DFlash, DSpark and Inkling2 drafts keep the target's.
+    (``draft_builds_with_own_moe_backends``): EAGLE (multi-layer included),
+    frozen-KV MTP and STANDALONE drafts take both, which their workers build
+    and run them with; DFlash, DSpark and Inkling2 drafts keep the target's.
     """
     target = moe_backends_from_flags()
     if role is ModelRole.TARGET:
