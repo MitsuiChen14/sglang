@@ -600,6 +600,8 @@ class KimiK3MoE(nn.Module):
         kda_dwdp: Optional[KdaDwdp] = None,
     ):
         super().__init__()
+        # The all-to-all backend this module is built for; its methods read this.
+        self.moe_a2a_backend = get_moe_a2a_backend()
         # K3 allocates one weight slot per logical expert, so EPLB relocates
         # experts but cannot add replicas.
         if get_exec().moe.ep_num_redundant_experts:
@@ -902,7 +904,7 @@ class KimiK3MoE(nn.Module):
         # control of weight layout.
         if not (get_platform().is_cuda or get_platform().is_hip):
             return
-        if self.shared_experts is not None and get_moe_a2a_backend().is_none():
+        if self.shared_experts is not None and self.moe_a2a_backend.is_none():
             mods = [
                 self.shared_experts.gate_up_proj,
                 self.gate,
@@ -950,7 +952,7 @@ class KimiK3MoE(nn.Module):
 
     @cached_property
     def _routed_needs_reduce(self):
-        return self.tp_size > 1 and get_moe_a2a_backend().is_none()
+        return self.tp_size > 1 and self.moe_a2a_backend.is_none()
 
     @cached_property
     def _eligible_for_fused_front(self) -> bool:
@@ -964,7 +966,7 @@ class KimiK3MoE(nn.Module):
             and self.shared_experts is not None
             and self._front_w is not None
             and not self._front_is_ep_pair
-            and get_moe_a2a_backend().is_none()
+            and self.moe_a2a_backend.is_none()
             and self.shared_experts.down_proj.weight.dtype
             in (torch.bfloat16, torch.float16)
         )
@@ -1344,7 +1346,7 @@ class KimiK3MoE(nn.Module):
             and self._shared_experts_tp_comm
             and self.use_latent_moe
             and hidden_states.shape[0] > 0
-            and get_moe_a2a_backend().is_deepep()
+            and self.moe_a2a_backend.is_deepep()
         ):
             return False
 
