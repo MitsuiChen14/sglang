@@ -20,7 +20,6 @@ from typing import Optional
 import torch
 
 from sglang.srt.environ import envs
-from sglang.srt.layers.moe import get_moe_runner_backend
 from sglang.srt.layers.moe.utils import is_sbo_enabled
 from sglang.srt.utils import is_blackwell
 
@@ -29,13 +28,14 @@ class SboFlags:
     # TODO may have: "enable_dispatch_gateup_gemm_two_stream_overlap", ...
 
     @classmethod
-    def enable_combine_down_gemm_two_stream_overlap(cls):
+    def enable_combine_down_gemm_two_stream_overlap(cls, runner_backend):
+        """``runner_backend``: the MoE runner the overlapping layer was built for."""
         return (
             is_sbo_enabled()
             # currently only cutedsl backend supports it
             and (
-                get_moe_runner_backend().is_flashinfer_cutedsl()
-                or (get_moe_runner_backend().is_deep_gemm() and not is_blackwell())
+                runner_backend.is_flashinfer_cutedsl()
+                or (runner_backend.is_deep_gemm() and not is_blackwell())
             )
         )
 
@@ -78,9 +78,9 @@ class DownGemmOverlapArgs:
     start_event: torch.cuda.Event
 
 
-def compute_overlap_args(dispatch_output, alt_stream):
+def compute_overlap_args(dispatch_output, alt_stream, runner_backend):
     if not (
-        SboFlags.enable_combine_down_gemm_two_stream_overlap()
+        SboFlags.enable_combine_down_gemm_two_stream_overlap(runner_backend)
         or SboFlags.enable_combine_shared_two_stream_overlap()
     ):
         return None, None, {}
@@ -112,7 +112,7 @@ def compute_overlap_args(dispatch_output, alt_stream):
     )
     down_gemm_overlap_args = None
 
-    if SboFlags.enable_combine_down_gemm_two_stream_overlap():
+    if SboFlags.enable_combine_down_gemm_two_stream_overlap(runner_backend):
         # TODO use zero_allocator to remove this `torch.zeros` call
         # NOTE ours v2 use uint32 not int32 currently
         if is_blackwell():

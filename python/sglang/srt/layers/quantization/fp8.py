@@ -1663,7 +1663,9 @@ class Fp8MoEMethod(FusedMoEMethodBase):
         # they never call create_moe_runner, so moe_runner_config is unset.
         self._owns_moe_runner = False
         self._moe_runner_backend = None
-        if get_moe_runner_backend().is_cutlass():
+        # The configured MoE runner of the layer this method is built for.
+        self._configured_runner_backend = get_moe_runner_backend()
+        if self._configured_runner_backend.is_cutlass():
             assert cutlass_fp8_supported(), (
                 "cutlass_fp8 MoE requires CUDA 12.0+ with SM90 or CUDA 12.4+ with SM89"
             )
@@ -3422,7 +3424,7 @@ class Fp8MoEMethod(FusedMoEMethodBase):
             if quant_info is not None:
                 return self.runner.run(dispatch_output, quant_info)
 
-        if _is_xpu and not get_moe_runner_backend().is_triton():
+        if _is_xpu and not self._configured_runner_backend.is_triton():
             # sgl-kernel-xpu path
             from sgl_kernel import fused_experts
 
@@ -3462,7 +3464,7 @@ class Fp8MoEMethod(FusedMoEMethodBase):
             )
             return StandardCombineInput(hidden_states=output)
 
-        if get_moe_runner_backend().is_cutlass():
+        if self._configured_runner_backend.is_cutlass():
             from sglang.srt.layers.moe.cutlass_moe import cutlass_fused_experts_fp8
 
             with use_symmetric_memory(
