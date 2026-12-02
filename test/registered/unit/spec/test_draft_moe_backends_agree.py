@@ -11,6 +11,7 @@ from sglang.srt.configs.model_execution import (
     ModelRole,
     build_moe_backends,
     draft_model_scope,
+    model_role_scope,
 )
 from sglang.srt.layers.moe.utils import (
     current_moe_backends,
@@ -64,6 +65,8 @@ class TestDraftBuildMatchesDraftWork(CustomTestCase):
                 for role in (ModelRole.TARGET, ModelRole.DRAFT)
             }
         )
+        # As the scheduler does: its own work describes the served model.
+        self.enterContext(model_role_scope(ModelRole.TARGET))
 
     def _build(self, module, worker_cls):
         """The MoE choices a draft worker builds its draft model with."""
@@ -216,6 +219,7 @@ class TestRunnerSelectsItsModelsMoeChoices(CustomTestCase):
                 for role, backends in self.entries.items()
             }
         )
+        self.enterContext(model_role_scope(ModelRole.TARGET))
 
     @staticmethod
     def _runner(*, is_draft_worker):
